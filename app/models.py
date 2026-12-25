@@ -111,6 +111,7 @@ class Order(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     reservation_expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    paid_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     items: Mapped[list["OrderItem"]] = relationship(
         lazy="raise", order_by="OrderItem.product_id"
     )
@@ -170,3 +171,62 @@ class InventoryMovement(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
+
+
+class PaymentAttempt(Base):
+    __tablename__ = "payment_attempts"
+    __table_args__ = (
+        CheckConstraint("amount_paise > 0", name="ck_payment_attempts_amount"),
+        CheckConstraint("currency = 'INR'", name="ck_payment_attempts_currency"),
+        CheckConstraint(
+            "provider_status IN ('open', 'paid', 'closed')",
+            name="ck_payment_attempts_provider_status",
+        ),
+        CheckConstraint(
+            "(provider_status = 'paid') = (provider_paid_at IS NOT NULL)",
+            name="ck_payment_attempts_provider_paid_at",
+        ),
+    )
+
+    order_id: Mapped[UUID] = mapped_column(ForeignKey("orders.id"), primary_key=True)
+    provider_session_id: Mapped[UUID] = mapped_column(unique=True, default=uuid4)
+    amount_paise: Mapped[int] = mapped_column(BigInteger)
+    currency: Mapped[str] = mapped_column(String(3))
+    provider_status: Mapped[str] = mapped_column(String(16), server_default=text("'open'"))
+    provider_paid_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+
+class PaymentEvent(Base):
+    __tablename__ = "payment_events"
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('pending', 'processed', 'rejected')",
+            name="ck_payment_events_status",
+        ),
+        CheckConstraint("amount_paise > 0", name="ck_payment_events_amount"),
+        Index(
+            "ix_payment_events_pending",
+            "next_attempt_at",
+            "event_id",
+            postgresql_where=text("status = 'pending'"),
+        ),
+    )
+
+    event_id: Mapped[UUID] = mapped_column(primary_key=True)
+    order_id: Mapped[UUID]
+    provider_session_id: Mapped[UUID]
+    amount_paise: Mapped[int] = mapped_column(BigInteger)
+    currency: Mapped[str] = mapped_column(String(3))
+    status: Mapped[str] = mapped_column(String(16), server_default=text("'pending'"))
+    attempts: Mapped[int] = mapped_column(server_default=text("0"))
+    last_error: Mapped[str | None] = mapped_column(String(240))
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+    next_attempt_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+    processed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
