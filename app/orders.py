@@ -13,7 +13,15 @@ from sqlalchemy.orm import Session, selectinload
 
 from app.auth import CurrentUser
 from app.db import SessionDep
-from app.models import InventoryMovement, Order, OrderItem, OrderRequest, Product, User
+from app.models import (
+    InventoryMovement,
+    Order,
+    OrderItem,
+    OrderRequest,
+    PaymentAttempt,
+    Product,
+    User,
+)
 
 router = APIRouter(prefix="/v1/orders", tags=["orders"])
 RESERVATION_WINDOW = timedelta(minutes=30)
@@ -95,7 +103,7 @@ def set_order_lock_timeout(session: Session) -> None:
     session.execute(text("SET LOCAL lock_timeout = '3s'"))
 
 
-def save_order_change(session: Session, change: Callable[[], OrderRead]) -> OrderRead:
+def save_order_change[T](session: Session, change: Callable[[], T]) -> T:
     try:
         set_order_lock_timeout(session)
         result = change()
@@ -219,9 +227,15 @@ def place_order(
 
 def release_reservation(
     session: Session, order: Order, status: ClosureStatus, actor_id: UUID | None = None
-) -> None:
+) -> bool:
     if order.status != "pending_payment":
         raise HTTPException(status_code=409, detail="Order has no pending reservation.")
+
+    attempt = session.get(PaymentAttempt, order.id)
+    if attempt is not None:
+        if attempt.provider_status == "paid":
+            return False
+        attempt.provider_status = "closed"
 
     products = lock_products(session, (item.product_id for item in order.items))
     for item in order.items:
@@ -237,32 +251,43 @@ def release_reservation(
         )
     order.status = status
     order.closed_at = datetime.now(UTC)
+    return True
 
 
 def cancel_order(session: Session, customer_id: UUID, order_id: UUID) -> OrderRead:
     order = find_order(session, customer_id, order_id, lock=True)
-    if order.status != "cancelled":
-        release_reservation(session, order, "cancelled", actor_id=customer_id)
+    if order.status != "cancelled" and not release_reservation(
+        session, order, "cancelled", actor_id=customer_id
+    ):
+        raise HTTPException(status_code=409, detail="Payment is already confirmed.")
     return OrderRead.model_validate(order)
 
 
 def expire_one_order(session: Session) -> bool:
-    order = session.scalar(
+    provider_paid = (
+        select(PaymentAttempt.order_id)
+        .where(
+            PaymentAttempt.order_id == Order.id,
+            PaymentAttempt.provider_status == "paid",
+        )
+        .exists()
+    )
+    due_orders = (
         select(Order)
         .where(
             Order.status == "pending_payment",
             Order.reservation_expires_at <= datetime.now(UTC),
+            ~provider_paid,
         )
         .order_by(Order.reservation_expires_at, Order.id)
         .limit(1)
         .with_for_update(skip_locked=True)
         .options(selectinload(Order.items))
     )
-    if order is None:
-        return False
-
-    release_reservation(session, order, "expired")
-    return True
+    while (order := session.scalar(due_orders)) is not None:
+        if release_reservation(session, order, "expired"):
+            return True
+    return False
 
 
 @router.post("", status_code=201)

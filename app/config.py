@@ -20,3 +20,9 @@ class AuthSettings(BaseSettings):
     model_config = ENV_CONFIG
 
     auth_jwt_secret: SecretStr = Field(min_length=64)
+
+
+class PaymentSettings(BaseSettings):
+    model_config = ENV_CONFIG
+
+    payment_webhook_secret: SecretStr = Field(min_length=64)
