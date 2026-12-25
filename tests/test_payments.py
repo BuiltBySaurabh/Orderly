@@ -13,7 +13,14 @@ from sqlalchemy.orm import Session
 
 from app.db import get_session
 from app.main import app
-from app.models import InventoryMovement, Order, PaymentAttempt, PaymentEvent, Product
+from app.models import (
+    InventoryMovement,
+    Order,
+    OutboxJob,
+    PaymentAttempt,
+    PaymentEvent,
+    Product,
+)
 from app.orders import expire_one_order, set_order_lock_timeout
 from app.payments import (
     SIGNATURE_HEADER,
@@ -187,6 +194,10 @@ def test_webhook_replays_settle_inventory_once(
         assert session.scalars(select(PaymentEvent.status)).all() == [
             "processed",
             "processed",
+        ]
+        assert sorted(session.scalars(select(OutboxJob.kind)).all()) == [
+            "confirmation",
+            "invoice",
         ]
 
 

@@ -1,0 +1,14 @@
+FROM python:3.12.16-slim-bookworm
+
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
+
+WORKDIR /app
+COPY requirements.txt .
+RUN python -m pip install --no-cache-dir -r requirements.txt \
+    && groupadd --gid 10001 orderly \
+    && useradd --uid 10001 --gid 10001 --no-create-home orderly \
+    && mkdir /invoices \
+    && chown orderly:orderly /invoices
+
+COPY app ./app
+USER orderly
