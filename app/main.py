@@ -9,10 +9,13 @@ from app.auth import router as auth_router
 from app.catalog import router as catalog_router
 from app.config import Settings
 from app.documents import router as documents_router
+from app.metrics import HttpMetrics, metrics
 from app.orders import router as orders_router
 from app.payments import router as payments_router
 
 app = FastAPI(title="Orderly")
+app.add_middleware(HttpMetrics)
+app.add_api_route("/metrics", metrics, methods=["GET"], include_in_schema=False)
 app.include_router(catalog_router)
 app.include_router(auth_router)
 app.include_router(admin_catalog_router)

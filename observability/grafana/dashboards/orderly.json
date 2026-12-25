@@ -1,0 +1,297 @@
+{
+  "uid": "orderly-local",
+  "title": "Orderly local operations",
+  "schemaVersion": 41,
+  "version": 1,
+  "timezone": "browser",
+  "time": {
+    "from": "now-15m",
+    "to": "now"
+  },
+  "refresh": "5s",
+  "panels": [
+    {
+      "id": 1,
+      "title": "HTTP throughput",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "orderly-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 12,
+        "h": 7
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "expr": "sum by (route) (rate(orderly_http_requests_total[1m]))",
+          "legendFormat": "{{route}}",
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "orderly-prometheus"
+          }
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "title": "HTTP p95 latency",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "orderly-prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 12,
+        "h": 7
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "expr": "histogram_quantile(0.95, sum by (le, route) (rate(orderly_http_request_duration_seconds_bucket[1m])))",
+          "legendFormat": "{{route}}",
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "orderly-prometheus"
+          }
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "title": "HTTP 5xx and order contention",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "orderly-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 7,
+        "w": 12,
+        "h": 7
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ops"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "expr": "sum(rate(orderly_http_requests_total{status=~\"5..\"}[1m]))",
+          "legendFormat": "HTTP 5xx",
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "orderly-prometheus"
+          }
+        },
+        {
+          "expr": "rate(orderly_order_contention_total[1m])",
+          "legendFormat": "Order contention",
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "orderly-prometheus"
+          }
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "title": "Catalog cache outcomes",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "orderly-prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 7,
+        "w": 12,
+        "h": 7
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ops"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "expr": "sum by (outcome) (rate(orderly_catalog_cache_reads_total[1m]))",
+          "legendFormat": "{{outcome}}",
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "orderly-prometheus"
+          }
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "title": "Catalog cache hit ratio",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "orderly-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 14,
+        "w": 12,
+        "h": 7
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "expr": "sum(rate(orderly_catalog_cache_reads_total{outcome=\"hit\"}[1m])) / clamp_min(sum(rate(orderly_catalog_cache_reads_total{outcome=~\"hit|miss|error\"}[1m])), 0.00001)",
+          "legendFormat": "Hit ratio",
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "orderly-prometheus"
+          }
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "title": "Catalog PostgreSQL lookups and cache errors",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "orderly-prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 14,
+        "w": 12,
+        "h": 7
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ops"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "expr": "rate(orderly_catalog_database_reads_total[1m])",
+          "legendFormat": "PostgreSQL lookups",
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "orderly-prometheus"
+          }
+        },
+        {
+          "expr": "sum by (operation) (rate(orderly_catalog_cache_errors_total[1m]))",
+          "legendFormat": "Cache {{operation}} errors",
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "orderly-prometheus"
+          }
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "title": "Outbox age",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "orderly-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 21,
+        "w": 12,
+        "h": 7
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "expr": "orderly_outbox_oldest_active_seconds",
+          "legendFormat": "Oldest active job",
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "orderly-prometheus"
+          }
+        }
+      ]
+    },
+    {
+      "id": 8,
+      "title": "Outbox failed jobs and rejected payment events",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "orderly-prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 21,
+        "w": 12,
+        "h": 7
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "expr": "sum(orderly_outbox_jobs{status=\"failed\"}) or vector(0)",
+          "legendFormat": "Failed jobs",
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "orderly-prometheus"
+          }
+        },
+        {
+          "expr": "sum(orderly_payment_events{status=\"rejected\"}) or vector(0)",
+          "legendFormat": "Rejected payment events",
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "orderly-prometheus"
+          }
+        }
+      ]
+    }
+  ]
+}

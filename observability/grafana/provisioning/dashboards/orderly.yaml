@@ -1,0 +1,7 @@
+apiVersion: 1
+providers:
+  - name: Orderly
+    type: file
+    allowUiUpdates: false
+    options:
+      path: /etc/orderly-dashboards

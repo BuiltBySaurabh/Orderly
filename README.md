@@ -59,3 +59,43 @@ docker compose exec -T jobs-dispatcher python -m app.job_runtime replay $jobId
 ```
 
 Stop the stack at the end of a session with `docker compose --profile jobs stop`.
+
+## Catalog cache and performance
+
+The public product detail endpoint can use a separate Redis instance. Set
+`CATALOG_CACHE_ENABLED=true` in the local `.env` and restart Uvicorn to enable
+it on the VS Code API. The product list and order placement read PostgreSQL.
+Cached product details omit inventory counts and expire after 60 seconds.
+Committed product edits evict the detail entry. If invalidation fails or races
+with an in-flight cache fill, a stale detail can survive until the TTL expires.
+
+Start the database and catalog cache, apply migrations, and run the benchmark
+from the project root:
+
+```powershell
+docker compose --profile performance up -d postgres catalog-cache
+python -m alembic upgrade head
+python -m benchmarks.catalog --trials 3 --seconds 25 --users 20 --rps 50
+```
+
+The runner compares cache disabled, initially cold, and pre-warmed against the
+same 24 products with uniform requests. It rotates case order, starts one local
+API per trial, and removes its own catalog fixtures afterwards. CSVs and
+summaries are saved under `.orderly-data/benchmarks/`. Compare achieved RPS and
+error rates alongside the percentiles and PostgreSQL lookup counts.
+
+## Local observability
+
+```powershell
+docker compose --profile performance up -d --build
+```
+
+Open the observed API at http://127.0.0.1:18000/docs and use the product list to
+find a product ID. Read its detail a few times, then open the provisioned
+Orderly dashboard at http://127.0.0.1:13000/d/orderly-local/orderly-local-operations. Prometheus is at
+http://127.0.0.1:19090 and scrapes the observed API over the Docker network.
+The dashboard shows this API process. The benchmark launches separate processes
+and records their measurements in its reports.
+
+The logs include a request ID, normalized route, response status, and elapsed
+time. Metric labels use route templates and never include resource IDs.
