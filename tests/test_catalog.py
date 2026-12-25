@@ -7,28 +7,11 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import Engine, func, select
 from sqlalchemy.orm import Session
-from sqlalchemy.schema import CreateSchema, DropSchema
 
 from app.catalog import ProductCreate, StockChange, adjust_stock, create_product
-from app.db import get_engine, get_session
+from app.db import get_session
 from app.main import app
-from app.models import Base, Product, StockAdjustment
-
-
-@pytest.fixture
-def catalog_engine() -> Iterator[Engine]:
-    engine = get_engine()
-    schema_name = f"test_catalog_{uuid4().hex}"
-    with engine.begin() as connection:
-        connection.execute(CreateSchema(schema_name))
-
-    isolated = engine.execution_options(schema_translate_map={None: schema_name})
-    try:
-        Base.metadata.create_all(isolated)
-        yield isolated
-    finally:
-        with engine.begin() as connection:
-            connection.execute(DropSchema(schema_name, cascade=True))
+from app.models import Product, StockAdjustment
 
 
 def add_product(session: Session, sku: str) -> Product:

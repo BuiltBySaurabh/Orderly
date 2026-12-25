@@ -1,12 +1,29 @@
 import psycopg
-from fastapi import FastAPI, Response, status
+from fastapi import FastAPI, Request, Response, status
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
 from pydantic import ValidationError
 
+from app.admin_catalog import router as admin_catalog_router
+from app.auth import router as auth_router
 from app.catalog import router as catalog_router
 from app.config import Settings
 
 app = FastAPI(title="Orderly")
 app.include_router(catalog_router)
+app.include_router(auth_router)
+app.include_router(admin_catalog_router)
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_error_response(
+    request: Request, error: RequestValidationError
+) -> JSONResponse:
+    details = [
+        {"loc": item["loc"], "msg": item["msg"], "type": item["type"]}
+        for item in error.errors()
+    ]
+    return JSONResponse(status_code=422, content={"detail": details})
 
 
 @app.get("/health/live")

@@ -1,17 +1,16 @@
 from typing import Annotated, Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.db import get_session
+from app.db import SessionDep
 from app.models import Product, StockAdjustment
 
 router = APIRouter(prefix="/v1/products", tags=["catalog"])
 
-SessionDep = Annotated[Session, Depends(get_session)]
 MAX_STOCK = 2_147_483_647
 
 
@@ -38,10 +37,9 @@ class ProductPage(BaseModel):
     next_cursor: str | None
 
 
-class StockChange(BaseModel):
-    model_config = ConfigDict(str_strip_whitespace=True)
+class StockChangeInput(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
-    request_id: UUID
     delta: int = Field(ge=-MAX_STOCK, le=MAX_STOCK)
     reason: str = Field(min_length=1, max_length=200)
 
@@ -51,6 +49,14 @@ class StockChange(BaseModel):
         if value == 0:
             raise ValueError("Stock adjustment cannot be zero.")
         return value
+
+
+class StockChange(StockChangeInput):
+    request_id: UUID
+
+
+class ProductNotFoundError(ValueError):
+    pass
 
 
 @router.get("")
@@ -85,7 +91,11 @@ def create_product(session: Session, data: ProductCreate) -> Product:
 
 
 def adjust_stock(
-    session: Session, product_id: UUID, change: StockChange
+    session: Session,
+    product_id: UUID,
+    change: StockChange,
+    *,
+    actor_id: UUID | None = None,
 ) -> StockAdjustment:
     product = session.scalar(
         select(Product)
@@ -94,11 +104,15 @@ def adjust_stock(
         .execution_options(populate_existing=True)
     )
     if product is None:
-        raise ValueError("Product not found.")
+        raise ProductNotFoundError("Product not found.")
 
     existing = session.get(StockAdjustment, (product_id, change.request_id))
     if existing is not None:
-        if existing.delta != change.delta or existing.reason != change.reason:
+        if (
+            existing.delta != change.delta
+            or existing.reason != change.reason
+            or existing.actor_id != actor_id
+        ):
             raise ValueError("Request ID was already used with a different adjustment.")
         return existing
 
@@ -113,6 +127,7 @@ def adjust_stock(
         delta=change.delta,
         reason=change.reason,
         on_hand_after=updated_stock,
+        actor_id=actor_id,
     )
     session.add(adjustment)
     session.flush()
