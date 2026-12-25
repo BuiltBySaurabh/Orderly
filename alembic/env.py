@@ -1,28 +1,20 @@
 from logging.config import fileConfig
 
-from sqlalchemy import URL, create_engine, pool
+from sqlalchemy import create_engine, pool
 
 from alembic import context
-from app.config import Settings
+from app.db import database_url
 from app.models import Base
 
 config = context.config
 if config.config_file_name is not None:
     fileConfig(config.config_file_name)
 
-settings = Settings()
-database_url = URL.create(
-    "postgresql+psycopg",
-    username=settings.postgres_user,
-    password=settings.postgres_password.get_secret_value(),
-    host=settings.postgres_host,
-    port=settings.postgres_port,
-    database=settings.postgres_db,
-)
+url = database_url()
 
 if context.is_offline_mode():
     context.configure(
-        url=database_url,
+        url=url,
         target_metadata=Base.metadata,
         literal_binds=True,
     )
@@ -30,7 +22,7 @@ if context.is_offline_mode():
         context.run_migrations()
 else:
     engine = create_engine(
-        database_url,
+        url,
         poolclass=pool.NullPool,
         connect_args={"connect_timeout": 5},
     )
