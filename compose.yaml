@@ -1,3 +1,24 @@
+x-job-service: &job-service
+  profiles: [jobs]
+  image: orderly-worker:local
+  build:
+    context: .
+    dockerfile: Dockerfile.worker
+  environment:
+    POSTGRES_HOST: postgres
+    POSTGRES_PORT: "5432"
+    POSTGRES_DB: ${POSTGRES_DB:?Set POSTGRES_DB in .env}
+    POSTGRES_USER: ${POSTGRES_USER:?Set POSTGRES_USER in .env}
+    POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+    CELERY_BROKER_URL: redis://broker:6379/0
+    INVOICE_DIRECTORY: /invoices
+    SMTP_HOST: mailpit
+    SMTP_PORT: "1025"
+  depends_on:
+    - postgres
+    - broker
+    - mailpit
+
 services:
   postgres:
     image: postgres:17-bookworm
@@ -10,5 +31,34 @@ services:
     volumes:
       - postgres_data:/var/lib/postgresql/data
 
+  broker:
+    profiles: [jobs]
+    image: redis:8.12.2-alpine
+    command: [redis-server, --appendonly, "yes"]
+    volumes:
+      - broker_data:/data
+
+  mailpit:
+    profiles: [jobs]
+    image: axllent/mailpit:v1.35
+    environment:
+      MP_DATABASE: /data/mailpit.db
+    ports:
+      - "127.0.0.1:8025:8025"
+    volumes:
+      - mailpit_data:/data
+
+  jobs-worker:
+    <<: *job-service
+    command: [python, -m, celery, -A, "app.job_runtime:celery_app", worker, --loglevel=INFO, --concurrency=2]
+    volumes:
+      - "${INVOICE_DIRECTORY:-./.orderly-data/invoices}:/invoices"
+
+  jobs-dispatcher:
+    <<: *job-service
+    command: [python, -m, app.job_runtime, dispatch]
+
 volumes:
   postgres_data:
+  broker_data:
+  mailpit_data:

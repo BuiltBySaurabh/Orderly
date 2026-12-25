@@ -45,6 +45,7 @@ class Product(Base):
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )
 
+
 class StockAdjustment(Base):
     __tablename__ = "stock_adjustments"
     __table_args__ = (
@@ -105,7 +106,9 @@ class Order(Base):
 
     id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
     customer_id: Mapped[UUID] = mapped_column(ForeignKey("users.id"))
-    status: Mapped[str] = mapped_column(String(20), server_default=text("'pending_payment'"))
+    status: Mapped[str] = mapped_column(
+        String(20), server_default=text("'pending_payment'")
+    )
     currency: Mapped[str] = mapped_column(String(3), server_default=text("'INR'"))
     total_paise: Mapped[int] = mapped_column(BigInteger)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
@@ -125,7 +128,9 @@ class OrderItem(Base):
     )
 
     order_id: Mapped[UUID] = mapped_column(ForeignKey("orders.id"), primary_key=True)
-    product_id: Mapped[UUID] = mapped_column(ForeignKey("products.id"), primary_key=True)
+    product_id: Mapped[UUID] = mapped_column(
+        ForeignKey("products.id"), primary_key=True
+    )
     sku: Mapped[str] = mapped_column(String(64))
     name: Mapped[str] = mapped_column(String(200))
     unit_price_paise: Mapped[int]
@@ -157,7 +162,10 @@ class InventoryMovement(Base):
             name="ck_inventory_movements_nonzero",
         ),
         UniqueConstraint(
-            "order_id", "product_id", "kind", name="uq_inventory_movement_order_product_kind"
+            "order_id",
+            "product_id",
+            "kind",
+            name="uq_inventory_movement_order_product_kind",
         ),
     )
 
@@ -192,7 +200,9 @@ class PaymentAttempt(Base):
     provider_session_id: Mapped[UUID] = mapped_column(unique=True, default=uuid4)
     amount_paise: Mapped[int] = mapped_column(BigInteger)
     currency: Mapped[str] = mapped_column(String(3))
-    provider_status: Mapped[str] = mapped_column(String(16), server_default=text("'open'"))
+    provider_status: Mapped[str] = mapped_column(
+        String(16), server_default=text("'open'")
+    )
     provider_paid_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
@@ -230,3 +240,63 @@ class PaymentEvent(Base):
         DateTime(timezone=True), server_default=func.now()
     )
     processed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class OutboxJob(Base):
+    __tablename__ = "outbox_jobs"
+    __table_args__ = (
+        UniqueConstraint("order_id", "kind", name="uq_outbox_jobs_order_kind"),
+        CheckConstraint(
+            "kind IN ('invoice', 'confirmation')", name="ck_outbox_jobs_kind"
+        ),
+        CheckConstraint(
+            "status IN ('pending', 'dispatched', 'running', 'succeeded', 'failed')",
+            name="ck_outbox_jobs_status",
+        ),
+        CheckConstraint("attempts >= 0", name="ck_outbox_jobs_attempts"),
+        CheckConstraint(
+            "(status IN ('dispatched', 'running') AND lease_token IS NOT NULL "
+            "AND lease_expires_at IS NOT NULL) OR "
+            "(status NOT IN ('dispatched', 'running') AND lease_token IS NULL "
+            "AND lease_expires_at IS NULL)",
+            name="ck_outbox_jobs_lease",
+        ),
+        Index(
+            "ix_outbox_jobs_pending",
+            "next_attempt_at",
+            "id",
+            postgresql_where=text("status = 'pending'"),
+        ),
+        Index(
+            "ix_outbox_jobs_active_lease",
+            "lease_expires_at",
+            "id",
+            postgresql_where=text("status IN ('dispatched', 'running')"),
+        ),
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    order_id: Mapped[UUID] = mapped_column(ForeignKey("orders.id"))
+    kind: Mapped[str] = mapped_column(String(20))
+    status: Mapped[str] = mapped_column(String(16), server_default=text("'pending'"))
+    attempts: Mapped[int] = mapped_column(server_default=text("0"))
+    lease_token: Mapped[UUID | None]
+    lease_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    next_attempt_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+    last_error: Mapped[str | None] = mapped_column(String(160))
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class Invoice(Base):
+    __tablename__ = "invoices"
+
+    order_id: Mapped[UUID] = mapped_column(ForeignKey("orders.id"), primary_key=True)
+    storage_key: Mapped[str] = mapped_column(String(64), unique=True)
+    generated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )

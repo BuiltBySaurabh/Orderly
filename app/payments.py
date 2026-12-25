@@ -14,6 +14,7 @@ from app.config import PaymentSettings
 from app.db import SessionDep
 from app.models import InventoryMovement, Order, PaymentAttempt, PaymentEvent
 from app.orders import Customer, find_order, lock_products, save_order_change
+from app.outbox import enqueue_post_payment
 
 router = APIRouter(prefix="/v1", tags=["simulated payments"])
 WEBHOOK_PATH = "/v1/webhooks/simulator"
@@ -253,6 +254,7 @@ def apply_event(session: Session, event: PaymentEvent) -> None:
 
     order.status = "paid"
     order.paid_at = attempt.provider_paid_at
+    enqueue_post_payment(session, order.id)
     finish_event(event, "processed")
 
 

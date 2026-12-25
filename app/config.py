@@ -1,3 +1,5 @@
+from pathlib import Path
+
 from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -26,3 +28,13 @@ class PaymentSettings(BaseSettings):
     model_config = ENV_CONFIG
 
     payment_webhook_secret: SecretStr = Field(min_length=64)
+
+
+class JobSettings(BaseSettings):
+    model_config = ENV_CONFIG
+
+    celery_broker_url: str = "redis://127.0.0.1:6379/0"
+    invoice_directory: Path = Path(".orderly-data/invoices")
+    smtp_host: str = "127.0.0.1"
+    smtp_port: int = Field(default=1025, ge=1, le=65535)
+    smtp_from: str = "orders@orderly.example"
