@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session, selectinload
 
 from app.auth import CurrentUser
 from app.db import SessionDep
+from app.metrics import ORDER_CONTENTION
 from app.models import (
     InventoryMovement,
     Order,
@@ -115,6 +116,7 @@ def save_order_change[T](session: Session, change: Callable[[], T]) -> T:
         session.rollback()
         if getattr(error.orig, "sqlstate", None) not in {"55P03", "40P01", "40001"}:
             raise
+        ORDER_CONTENTION.inc()
         raise HTTPException(
             status_code=503,
             detail="Order operation is busy. Retry shortly.",

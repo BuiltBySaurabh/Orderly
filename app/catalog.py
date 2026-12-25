@@ -6,7 +6,9 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.cache import cache_product, cached_product
 from app.db import SessionDep
+from app.metrics import CATALOG_DATABASE_READS
 from app.models import Product, StockAdjustment
 
 router = APIRouter(prefix="/v1/products", tags=["catalog"])
@@ -77,10 +79,18 @@ def list_products(
 
 @router.get("/{product_id}")
 def get_product(product_id: UUID, session: SessionDep) -> ProductRead:
+    cached = cached_product(product_id, ProductRead)
+    if cached is not None:
+        return cached
+
+    CATALOG_DATABASE_READS.inc()
     product = session.get(Product, product_id)
     if product is None or not product.is_active:
         raise HTTPException(status_code=404, detail="Product not found.")
-    return ProductRead.model_validate(product)
+
+    result = ProductRead.model_validate(product)
+    cache_product(product_id, result)
+    return result
 
 
 def create_product(session: Session, data: ProductCreate) -> Product:

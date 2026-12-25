@@ -38,3 +38,11 @@ class JobSettings(BaseSettings):
     smtp_host: str = "127.0.0.1"
     smtp_port: int = Field(default=1025, ge=1, le=65535)
     smtp_from: str = "orders@orderly.example"
+
+
+class CacheSettings(BaseSettings):
+    model_config = ENV_CONFIG
+
+    catalog_cache_enabled: bool = False
+    catalog_cache_url: str = "redis://127.0.0.1:16379/0"
+    catalog_cache_ttl_seconds: int = Field(default=60, ge=1, le=300)

@@ -6,6 +6,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.exc import IntegrityError
 
 from app.auth import AdminUser
+from app.cache import invalidate_product
 from app.catalog import (
     ProductCreate,
     ProductNotFoundError,
@@ -71,6 +72,8 @@ def update_product(
         setattr(product, field, value)
     result = ProductRead.model_validate(product)
     session.commit()
+    if changes:
+        invalidate_product(product_id)
     return result
 
 
