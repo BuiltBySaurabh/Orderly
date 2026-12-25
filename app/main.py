@@ -8,11 +8,13 @@ from app.admin_catalog import router as admin_catalog_router
 from app.auth import router as auth_router
 from app.catalog import router as catalog_router
 from app.config import Settings
+from app.orders import router as orders_router
 
 app = FastAPI(title="Orderly")
 app.include_router(catalog_router)
 app.include_router(auth_router)
 app.include_router(admin_catalog_router)
+app.include_router(orders_router)
 
 
 @app.exception_handler(RequestValidationError)

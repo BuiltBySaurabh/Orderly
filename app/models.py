@@ -2,15 +2,19 @@ from datetime import datetime
 from uuid import UUID, uuid4
 
 from sqlalchemy import (
+    BigInteger,
     Boolean,
     CheckConstraint,
     DateTime,
     ForeignKey,
+    Index,
     String,
+    UniqueConstraint,
     func,
     text,
 )
-from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 
 class Base(DeclarativeBase):
@@ -76,6 +80,93 @@ class User(Base):
     password_hash: Mapped[str] = mapped_column(String(255))
     role: Mapped[str] = mapped_column(String(16), server_default=text("'customer'"))
     is_active: Mapped[bool] = mapped_column(Boolean, server_default=text("true"))
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+
+class Order(Base):
+    __tablename__ = "orders"
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('pending_payment', 'paid', 'cancelled', 'expired', 'fulfilled')",
+            name="ck_orders_status",
+        ),
+        CheckConstraint("currency = 'INR'", name="ck_orders_currency"),
+        CheckConstraint("total_paise > 0", name="ck_orders_positive_total"),
+        Index("ix_orders_customer_created_id", "customer_id", "created_at", "id"),
+        Index(
+            "ix_orders_pending_expiry",
+            "reservation_expires_at",
+            "id",
+            postgresql_where=text("status = 'pending_payment'"),
+        ),
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    customer_id: Mapped[UUID] = mapped_column(ForeignKey("users.id"))
+    status: Mapped[str] = mapped_column(String(20), server_default=text("'pending_payment'"))
+    currency: Mapped[str] = mapped_column(String(3), server_default=text("'INR'"))
+    total_paise: Mapped[int] = mapped_column(BigInteger)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    reservation_expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    items: Mapped[list["OrderItem"]] = relationship(
+        lazy="raise", order_by="OrderItem.product_id"
+    )
+
+
+class OrderItem(Base):
+    __tablename__ = "order_items"
+    __table_args__ = (
+        CheckConstraint("quantity > 0", name="ck_order_items_positive_quantity"),
+        CheckConstraint("unit_price_paise > 0", name="ck_order_items_positive_price"),
+    )
+
+    order_id: Mapped[UUID] = mapped_column(ForeignKey("orders.id"), primary_key=True)
+    product_id: Mapped[UUID] = mapped_column(ForeignKey("products.id"), primary_key=True)
+    sku: Mapped[str] = mapped_column(String(64))
+    name: Mapped[str] = mapped_column(String(200))
+    unit_price_paise: Mapped[int]
+    quantity: Mapped[int]
+
+
+class OrderRequest(Base):
+    __tablename__ = "order_requests"
+    __table_args__ = (UniqueConstraint("order_id", name="uq_order_requests_order_id"),)
+
+    customer_id: Mapped[UUID] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    request_id: Mapped[UUID] = mapped_column(primary_key=True)
+    fingerprint: Mapped[str] = mapped_column(String(64))
+    order_id: Mapped[UUID] = mapped_column(
+        ForeignKey("orders.id", deferrable=True, initially="DEFERRED")
+    )
+    response_body: Mapped[dict[str, object] | None] = mapped_column(JSONB)
+
+
+class InventoryMovement(Base):
+    __tablename__ = "inventory_movements"
+    __table_args__ = (
+        CheckConstraint(
+            "kind IN ('reserved', 'cancelled', 'expired', 'payment_confirmed')",
+            name="ck_inventory_movements_kind",
+        ),
+        CheckConstraint(
+            "reserved_delta <> 0 OR on_hand_delta <> 0",
+            name="ck_inventory_movements_nonzero",
+        ),
+        UniqueConstraint(
+            "order_id", "product_id", "kind", name="uq_inventory_movement_order_product_kind"
+        ),
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    order_id: Mapped[UUID] = mapped_column(ForeignKey("orders.id"))
+    product_id: Mapped[UUID] = mapped_column(ForeignKey("products.id"))
+    actor_id: Mapped[UUID | None] = mapped_column(ForeignKey("users.id"))
+    kind: Mapped[str] = mapped_column(String(24))
+    reserved_delta: Mapped[int]
+    on_hand_delta: Mapped[int] = mapped_column(server_default=text("0"))
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
