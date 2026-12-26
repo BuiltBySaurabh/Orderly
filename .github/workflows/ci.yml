@@ -43,3 +43,4 @@ jobs:
       - run: python -m pytest -q
       - run: python -m alembic upgrade head
       - run: python -m alembic check
+      - run: docker build -f Dockerfile.worker -t "orderly-ci:${{ github.sha }}" .

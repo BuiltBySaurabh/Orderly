@@ -304,19 +304,14 @@ def create(
     )
 
 
-@router.get("")
-def list_orders(
-    session: SessionDep,
-    customer: Customer,
-    limit: Annotated[int, Query(ge=1, le=100)] = 20,
-    after: UUID | None = None,
+def order_page(
+    session: Session, *, customer_id: UUID | None, limit: int, after: UUID | None
 ) -> OrderPage:
-    query = select(Order).where(Order.customer_id == customer.id)
+    scope = () if customer_id is None else (Order.customer_id == customer_id,)
+    query = select(Order).where(*scope)
     if after is not None:
         cursor = session.execute(
-            select(Order.created_at, Order.id).where(
-                Order.id == after, Order.customer_id == customer.id
-            )
+            select(Order.created_at, Order.id).where(Order.id == after, *scope)
         ).one_or_none()
         if cursor is None:
             raise HTTPException(status_code=400, detail="Invalid order cursor.")
@@ -330,6 +325,16 @@ def list_orders(
     items = [OrderSummary.model_validate(order) for order in orders[:limit]]
     next_cursor = items[-1].id if len(orders) > limit else None
     return OrderPage(items=items, next_cursor=next_cursor)
+
+
+@router.get("")
+def list_orders(
+    session: SessionDep,
+    customer: Customer,
+    limit: Annotated[int, Query(ge=1, le=100)] = 20,
+    after: UUID | None = None,
+) -> OrderPage:
+    return order_page(session, customer_id=customer.id, limit=limit, after=after)
 
 
 @router.get("/{order_id}")
