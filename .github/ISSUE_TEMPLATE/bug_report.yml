@@ -1,0 +1,31 @@
+name: Bug report
+description: Report a reproducible problem in the API or local demo
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Use synthetic data and redact credentials, tokens, and private records.
+        Report suspected vulnerabilities via the repository's security policy.
+  - type: input
+    id: environment
+    attributes:
+      label: Release or commit and environment
+      placeholder: v0.1.0, Windows 11, Python 3.12, Docker Desktop
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Steps to reproduce
+      description: Include the route or command, account role, and any setup needed.
+    validations:
+      required: true
+  - type: textarea
+    id: behavior
+    attributes:
+      label: Expected and actual behavior
+      description: Include the HTTP status or error message if available.
+    validations:
+      required: true
