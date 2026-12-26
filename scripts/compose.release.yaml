@@ -1,0 +1,19 @@
+services:
+  postgres:
+    ports: !override
+      - "127.0.0.1::5432"
+
+  mailpit:
+    ports: !override
+      - "127.0.0.1::8025"
+
+  api-observed:
+    image: orderly-release-demo:local
+    ports: !override
+      - "127.0.0.1::8000"
+
+  jobs-worker:
+    image: orderly-release-demo:local
+
+  jobs-dispatcher:
+    image: orderly-release-demo:local

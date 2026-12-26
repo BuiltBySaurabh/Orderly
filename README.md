@@ -1,3 +1,22 @@
+# Orderly
+
+Orderly is a FastAPI and PostgreSQL demo for INR ordering, inventory
+reservations, and simulated payments. The local stack also runs background
+invoice and email jobs, Redis catalog caching, and a Grafana dashboard.
+
+```powershell
+python -m scripts.release_demo
+```
+
+Run the demo from an installed Python 3.12 virtual environment with Docker
+Desktop running. It creates a disposable Compose project, walks through a
+paid order and its replay, and verifies a PostgreSQL restore. It saves the
+results under `.orderly-data/release/`.
+
+- [Demo walkthrough and recovery](docs/release-demo.md)
+- [Catalog benchmark results](benchmarks/RESULTS.md)
+- [AWS assessment and cost boundary](docs/deployment-assessment.md)
+
 ## Local setup
 
 Install Python 3.12 and Docker Compose. Open the project in VS Code and

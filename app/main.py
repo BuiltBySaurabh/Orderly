@@ -5,6 +5,7 @@ from fastapi.responses import JSONResponse
 from pydantic import ValidationError
 
 from app.admin_catalog import router as admin_catalog_router
+from app.admin_orders import router as admin_orders_router
 from app.auth import router as auth_router
 from app.catalog import router as catalog_router
 from app.config import Settings
@@ -19,6 +20,7 @@ app.add_api_route("/metrics", metrics, methods=["GET"], include_in_schema=False)
 app.include_router(catalog_router)
 app.include_router(auth_router)
 app.include_router(admin_catalog_router)
+app.include_router(admin_orders_router)
 app.include_router(orders_router)
 app.include_router(payments_router)
 app.include_router(documents_router)
